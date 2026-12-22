@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
 [![Java 17 / 21](https://img.shields.io/badge/Java-17%20%2F%2021-b5651d)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-238%20passing-4c7a3f)](#真实项目验证2026-12-22-实测)
+[![tests](https://img.shields.io/badge/tests-273%20passing-4c7a3f)](#真实项目验证2026-12-22-实测)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](LICENSE)
 
 [English](README.md) · [使用手册](docs/manual.zh-CN.md) · [MCP 客户端配置](docs/mcp-clients.zh-CN.md)
@@ -193,8 +193,8 @@ WebFlux 函数式路由已支持提取（接口 0→191，路径可能相对分�
 够到的表是 `sys_user`（31 个）。
 
 自带 fixture 上节点/边召回与精确率均为 15/15、21/21。
-`bash ./test.sh` 共 238 项测试，含边界与畸形输入 fuzz 矩阵；
-覆盖率行 92.6%、分支 72.6%（`bash ./coverage.sh`）。
+`bash ./test.sh` 共 273 项测试，含边界与畸形输入 fuzz 矩阵；
+覆盖率行 89.3%、分支 69.7%（`bash ./coverage.sh`）。
 Dockerfile 已实构建实跑：镜像 310 MB，运行用户 uid 10001，镜像内
 扫自带示例同样得 15 节点 / 27 边。构建机是嵌套沙箱，runc 跑不了
 容器，故用 buildah（chroot 隔离）构建验证；普通机器上 `docker build`
@@ -220,17 +220,61 @@ Dockerfile 已实构建实跑：镜像 310 MB，运行用户 uid 10001，镜像�
   `examples/kotlin-order-service`
 - 多模块仓库整仓扫描；`src/test`、`target`、`build` 自动排除
 
+## AOP、反射，和可选的运行时层
+
+静态这边，`@Aspect` 切点会变成 `intercepts` 边（切面 → 目标类/方法，
+边上标 advice 类型）：`execution(...)` 的包/类/方法通配、
+`@annotation(...)`、`within(...)`、`bean(...)`、命名 `@Pointcut`
+引用，还有 `&&` / `||` / `!` 组合。`trace` 里切面会出现在链路中。
+没解析的 designator（`args`、`@within`、`call` 等）只报 warning、
+标 medium 置信度，不猜边。字面量反射也跟：`Class.forName("...")`
+链、`getMethod`/`getField` 字面量名、`newInstance`、以及变量来自
+字面量 `getMethod` 的 `Method.invoke`，都变成 `reflects` 边；动态
+拼的类名/方法名只报 warning。
+
+有些事实只有跑起来才知道：容器到底选了哪个实现、条件 Bean 到底
+装没装配、代理包的到底是谁。这一层是个开关，默认关。把同一个 jar
+当 Java Agent 跑一次应用，再合并：
+
+```sh
+java -javaagent:cinnagraph.jar=out=runtime.json -jar your-app.jar
+java -jar cinnagraph.jar scan . --runtime runtime.json
+```
+
+Agent 不改应用行为：它在 Spring `ApplicationContext` refresh 完成
+时记下 Bean 名 → 实际类与目标类、代理类型（JDK/CGLIB）、advisor →
+被拦方法、Bean 依赖和激活的 profile，写成 JSON。对 Spring 的访问
+全是反射，jar 还是零依赖。不带 `--runtime`，图就是纯静态那张，
+和以前一模一样。
+
+两层同时开，合并规则写死：
+
+- **both** —— 两层都有的边：去重，`provenance: both`，置信度提到 high。
+- **runtime-only** —— 新增，`provenance: runtime`（解析后的注入、
+  实际被拦的方法、代理目标）。
+- **static-only** —— 原样保留，`provenance: static`。
+- **conflict** —— 运行时为准。静态边离开图谱，在 `graph.json` 的
+  `conflicts` 里说明原因，不静默删：容器没选的实现、没装配的
+  条件 Bean、运行时解析到具体类的注入、advisor 链里没有的切点。
+
+`scan` 会打出四个计数。runtime 文件损坏、版本不对、过期（默认
+7 天，`--runtime-max-age-hours` 可调）、或是别的项目的，直接
+exit 2 拒绝，不写图——没有半合并的产物。代价也实在：得把应用
+真跑一次。示例见 `examples/aop-runtime-demo`。
+
 ## 限制，如实说
 
-- 静态容错解析，不编译、不依赖 classpath。反射、运行时代理、AOP
-  通知链解析不了；动态拼的 SQL 图谱跟不到（`security-scan` 会把
-  拼接点报出来）。不确定处标 `medium`/`low` 置信度并进 warnings。
+- 静态容错解析，不编译、不依赖 classpath。AOP 切点和字面量反射
+  跟得上（见上）；动态拼的类名/方法名、SpEL、动态拼的 SQL 跟不到
+  （`security-scan` 会把 SQL 拼接点报出来）。不确定处标
+  `medium`/`low` 置信度并进 warnings。
 - `trace` 与 `Class#method[/arity]` impact 是方法级；类级 impact
-  仍是类级粒度。反射调用、动态代理后的调用链跟不到。
+  仍是类级粒度。动态反射、代理后的实际目标要靠运行时层确认。
 - `diff-impact` 按当前工作区文件映射改动行；纯删除靠 hunk 上下文
   兜底，映射不到方法的改动按类级报、不丢弃。未跟踪文件不在
   git diff 里，先 `git add -N`。
-- 多实现类全部展示，运行时选哪个由注入点决定，图上不替你选。
+- 多实现类全部展示，运行时选哪个由注入点决定，静态图不替你选。
+  想知道答案，开运行时层（`--runtime`）。
 - `dead-code`、`security-scan`、`tx-report` 都是报告不是判决，
   每条带置信度和误报原因，删改之前自己确认。
 - OpenAPI 是骨架：参数已捕获，响应 schema 不分析。

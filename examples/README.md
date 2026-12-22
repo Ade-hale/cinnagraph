@@ -64,3 +64,13 @@ mapper, same as the Java fixture.
 OpenAPI export, diff-impact, the Kotlin example, dead-code, a profile
 view, security-scan, hotspots and tx-report across these examples in
 one go.
+
+## aop-runtime-demo — AOP + optional runtime agent
+
+A small real Spring Boot app: an `@Aspect` around `OrderService`, and
+two `PayService` implementations behind `@ConditionalOnProperty`.
+Static scan shows both implementations and the `intercepts` edge;
+running the app once with `-javaagent:cinnagraph.jar=out=runtime.json`
+and merging with `scan --runtime runtime.json` confirms the chosen
+implementation and supersedes the other with a reason. See
+`aop-runtime-demo/README.md`.

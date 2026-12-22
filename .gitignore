@@ -3,3 +3,5 @@ dist/
 *.jar
 graph.json
 graph.html
+cinnagraph-runtime.json
+cinnagraph-runtime.json.warning.txt

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- AOP + reflection static layer: `@Aspect` pointcuts (`execution`,
+  `@annotation`, `within`, `bean`, named `@Pointcut`, `&&`/`||`/`!`)
+  become `intercepts` edges shown in `trace`; literal reflection
+  (`Class.forName` chains, `getMethod`/`getField`, `newInstance`,
+  tracked `Method.invoke`) becomes `reflects` edges. Unsupported
+  designators and dynamic names warn at medium confidence.
+- Optional runtime layer (off by default): the same jar is a Java
+  agent (`-javaagent:cinnagraph.jar=out=runtime.json`) that dumps bean
+  actual/target classes, proxy kinds, advisor intercepts, dependencies
+  and active profiles without changing application behaviour.
+  `scan --runtime runtime.json` merges it into the static graph with
+  fixed rules — both/runtime-only/static-only/conflict, runtime wins
+  conflicts, superseded static edges explained in `conflicts`.
+  Corrupt, stale, wrong-version or other-project runtime files are
+  rejected with exit 2 and no graph written. Verified end to end on a
+  real Spring Boot 4.2 app (`examples/aop-runtime-demo`): CGLIB proxy,
+  LogAspect intercept and the NewPayService choice all confirmed, the
+  unchosen OldPayService wiring superseded with reasons.
+  273 tests; coverage line 89.3%, branch 69.7%.
+
 - `security-scan` also catches SQL built by string concatenation in
   Java/Kotlin and handed to JdbcTemplate, Statement,
   `prepareStatement`, `createNativeQuery` and friends — inline joins,

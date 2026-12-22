@@ -32,6 +32,12 @@ import java.util.regex.*;
  *   cinnagraph scan   <projectDir> --profile <a>,<b>         (node diff a vs b)
  *   cinnagraph mcp    <projectDir> [--exclude <dir>]...   (stdio MCP server)
  *
+ * Runtime layer (off by default): run the app once with
+ *   java -javaagent:cinnagraph.jar=out=runtime.json -jar your-app.jar
+ * then pass --runtime runtime.json to scan/trace/impact to merge the
+ * runtime facts into the static graph (runtime wins conflicts; see
+ * RuntimeMerge for the fixed rules).
+ *
  * Trace is method-scoped: from an endpoint it follows only the handler
  * method's actual call chain (including intra-class calls), so table
  * reads/writes of sibling methods are not expanded. Impact with
@@ -75,6 +81,7 @@ public final class Main {
             }
             default -> { usage(); return 2; }
         }
+        try {
         switch (args[0]) {
             case "scan" -> { return scan(args); }
             case "impact" -> System.out.print(impact(load(args), args[2]));
@@ -120,6 +127,10 @@ public final class Main {
             case "mcp" -> mcp(load(args));
             default -> { return 2; }
         }
+        } catch (IOException e) {
+            System.err.println("error: " + e.getMessage());
+            return 2;
+        }
         return 0;
     }
     static void usage() {
@@ -134,7 +145,8 @@ public final class Main {
             + " | hotspots <projectDir> [--top <n>] [--format markdown|json]"
             + " | tx-report <projectDir> [--format markdown|json]"
             + " | scan <projectDir> --profile <a>[,<b>]"
-            + " | mcp <projectDir>   (project commands accept [--exclude <dir>]...)");
+            + " | mcp <projectDir>   (project commands accept [--exclude <dir>]..."
+            + " [--runtime <runtime.json>])");
     }
     static Set<String> excludes(String[] args) {
         Set<String> out = new LinkedHashSet<>();
@@ -148,7 +160,14 @@ public final class Main {
         for (String part : v.split(",")) if (!part.isBlank()) out.add(part.trim());
     }
     static Graph load(String[] args) throws IOException {
-        return new Scanner().scan(Path.of(args[1]), excludes(args));
+        Graph g = new Scanner().scan(Path.of(args[1]), excludes(args));
+        String runtime = opt(args, "--runtime");
+        if (runtime != null) {
+            long maxAge = optInt(args, "--runtime-max-age-hours",
+                (int) RuntimeMerge.DEFAULT_MAX_AGE_HOURS);
+            RuntimeMerge.merge(g, Path.of(runtime), maxAge);
+        }
+        return g;
     }
     static Graph load(String dir) throws IOException {
         return new Scanner().scan(Path.of(dir));
@@ -194,6 +213,10 @@ public final class Main {
             return 2;
         }
         if (flag(args, "--watch")) {
+            if (opt(args, "--runtime") != null) {
+                System.err.println("--watch rescans statically; it cannot combine with --runtime");
+                return 2;
+            }
             if (opt(args, "--format") != null) {
                 System.err.println("--watch writes graph.json/graph.html; "
                     + "it cannot combine with --format");
@@ -234,6 +257,7 @@ public final class Main {
         }
         Path out = opt(args, "--out") == null ? root : Path.of(opt(args, "--out"));
         writeGraph(root, out, excludes(args), System.out, g);
+        if (g.mergeReport != null) System.out.print(RuntimeMerge.renderReport(g.mergeReport));
         return 0;
     }
 
@@ -404,7 +428,15 @@ public final class Main {
             List<String> callees = scope == null ? List.of()
                 : new ArrayList<>(new TreeSet<>(
                     g.selfCalls.getOrDefault(id, Map.of()).getOrDefault(scope, Set.of())));
-            List<Edge> edges = g.out(id);
+            List<Edge> edges = new ArrayList<>(g.out(id));
+            // aspects intercept this node: show them in the chain even though
+            // the intercepts edge points aspect -> target
+            for (Edge in : g.in(id))
+                if (in.kind.equals("intercepts")
+                        && (scope == null || in.toMethod == null
+                            || methodMatches(scope, in.toMethod)))
+                    edges.add(new Edge(id, in.from, "intercepted-by", in.label,
+                        scope, in.fromMethod));
             if (idx >= callees.size() + edges.size()) { stack.pop(); continue; }
             frame[3] = idx + 1;
             if (idx < callees.size()) {

@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
 [![Java 17 / 21](https://img.shields.io/badge/Java-17%20%2F%2021-b5651d)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-238%20passing-4c7a3f)](#validated-on-real-projects-2026-12-22)
+[![tests](https://img.shields.io/badge/tests-273%20passing-4c7a3f)](#validated-on-real-projects-2026-12-22)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](LICENSE)
 
 [中文](README.zh-CN.md) · [Manual](docs/manual.md) · [MCP client setup](docs/mcp-clients.md)
@@ -204,8 +204,8 @@ them writing more than one table; `hotspots` puts `RedisCache` first
 (8 callers) and `sys_user` as the table reached by most endpoints (31).
 
 On the bundled fixture, node/edge recall and precision are 15/15 and
-21/21. `bash ./test.sh` runs 238 tests including boundary and
-malformed-input fuzz matrices; coverage is line 92.6%, branch 72.6%
+21/21. `bash ./test.sh` runs 273 tests including boundary and
+malformed-input fuzz matrices; coverage is line 89.3%, branch 69.7%
 (`bash ./coverage.sh`). The Dockerfile has been built and run: 310 MB
 image, uid 10001, and scanning the bundled example inside it gives the
 same 15 nodes / 27 edges. The build host was a nested sandbox where runc
@@ -233,12 +233,65 @@ unchanged.
   literal routes — see `examples/kotlin-order-service`
 - Multi-module repos scanned as one; `src/test`, `target`, `build` excluded
 
+## AOP, reflection, and the optional runtime layer
+
+Statically, `@Aspect` pointcuts become `intercepts` edges (aspect →
+target class/method, advice type in the label): `execution(...)` with
+package/class/method wildcards, `@annotation(...)`, `within(...)`,
+`bean(...)`, named `@Pointcut` references, and `&&` / `||` / `!`
+combinations. `trace` shows the aspect in the chain. Designators we do
+not parse (`args`, `@within`, `call`, ...) become warnings at medium
+confidence — no guessed edges. Literal reflection is followed too:
+`Class.forName("...")` chains, `getMethod`/`getField` with literal
+names, `newInstance`, and `Method.invoke` on a variable that came from
+a literal `getMethod` all become `reflects` edges; dynamically built
+class or method names become warnings.
+
+Some facts only exist while the app runs: which implementation the
+container actually picked, whether a conditional bean was created,
+what the proxy really wraps. That layer is a switch, off by default.
+Run the app once with the same jar as a Java agent, then merge:
+
+```sh
+java -javaagent:cinnagraph.jar=out=runtime.json -jar your-app.jar
+java -jar cinnagraph.jar scan . --runtime runtime.json
+```
+
+The agent does not change application behaviour: it notes the Spring
+`ApplicationContext` as refresh finishes and dumps bean name → actual
+and target class, proxy kind (JDK/CGLIB), advisor → intercepted
+methods, bean dependencies and active profiles. All Spring access is
+by reflection; the jar still has zero dependencies. Without
+`--runtime`, the graph is exactly the static one.
+
+When both layers are on, the merge rules are fixed:
+
+- **both** — same edge in both layers: deduped, `provenance: both`,
+  confidence raised to high.
+- **runtime-only** — added with `provenance: runtime` (resolved
+  injections, actual intercepted methods, proxy targets).
+- **static-only** — kept as-is, `provenance: static`.
+- **conflict** — runtime wins. The static edge leaves the graph and is
+  explained in `graph.json`'s `conflicts` list, never silently
+  dropped: an implementation the container did not choose, a
+  conditional bean that was never created, an injection the runtime
+  resolved to a concrete class, a pointcut the advisor chain does not
+  contain.
+
+`scan` prints the four counts. A runtime file that is corrupt, from a
+different version, stale (default limit 7 days,
+`--runtime-max-age-hours`), or from another project is rejected with
+exit 2 and no graph is written — there is no half-merged output. The
+cost is real: you have to run the application once. See
+`examples/aop-runtime-demo`.
+
 ## Limitations, plainly
 
-- Tolerant static parsing; no compilation, no classpath. Reflection,
-  runtime proxies and AOP advice chains are not resolved; dynamically
-  built SQL is not followed in the graph (`security-scan` reports the
-  splice points). Uncertainty is labelled `medium`/`low` with warnings.
+- Tolerant static parsing; no compilation, no classpath. AOP pointcuts
+  and literal reflection are followed (see above); dynamically built
+  class/method names, SpEL and dynamically built SQL are not
+  (`security-scan` reports the SQL splice points). Uncertainty is
+  labelled `medium`/`low` with warnings.
 - `trace` and `Class#method[/arity]` impact are method-level; plain class
   impact stays class-level. Reflective calls and calls through dynamic
   proxies cannot be followed.
@@ -247,7 +300,8 @@ unchanged.
   no method are reported as class-level rather than dropped. Untracked
   files are not in a git diff — `git add -N` them first.
 - Multiple implementations are all shown; which one runs is decided by
-  the injection point, and the graph won't choose for you.
+  the injection point, and the static graph won't choose for you. The
+  runtime layer (`--runtime`) is how you find out.
 - `dead-code`, `security-scan` and `tx-report` are reports, not
   verdicts; every finding carries a confidence and the reasons it might
   be wrong.

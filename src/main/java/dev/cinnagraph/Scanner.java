@@ -100,6 +100,7 @@ final class Scanner {
         for (TypeInfo t : byFqn.values()) if (t.stereotyped) guardedType(t, () -> emitType(t));
         for (TypeInfo t : byFqn.values()) if (t.stereotyped) guardedType(t, () -> emitRelations(t));
         emitInterfaceEdges();
+        AopReflection.emit(this);
         for (Path p : xmlFiles) guarded(root, p, () -> parseMapperXml(root, p));
         if (!routerClasses.isEmpty())
             g.warnings.add("functional WebFlux routes in " + routerClasses.size()

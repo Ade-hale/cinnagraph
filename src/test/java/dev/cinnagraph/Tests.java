@@ -16,6 +16,7 @@ public final class Tests {
         round6();
         round7();
         round8();
+        round9();
         cliCoverage();
         System.out.printf("%n%d passed, %d failed%n", passed, failed);
         if (failed > 0) System.exit(1);
@@ -1396,6 +1397,340 @@ public final class Tests {
         check("html print styles hide chrome",
             html.contains("@media print") && html.contains("header,#sidebar{display:none}"));
         check("html counts line", html.contains("15 nodes"));
+    }
+
+    static void round9() throws Exception {
+        // ---- AOP pointcuts ----
+        Graph g = scanOf(Map.of(
+            "a/OrderService.java", """
+                package a;
+                import org.springframework.stereotype.Service;
+                @Service public class OrderService {
+                    @Log public String placeOrder(String item) { return item; }
+                    public String cancel(String id) { return id; }
+                }""",
+            "a/UserService.java", """
+                package a;
+                import org.springframework.stereotype.Service;
+                @Service("userSvc") public class UserService {
+                    public String find(String id) { return id; }
+                }""",
+            "a/Log.java", "package a; public @interface Log {}",
+            "a/LogAspect.java", """
+                package a;
+                import org.aspectj.lang.annotation.*;
+                import org.springframework.stereotype.Component;
+                @Aspect @Component public class LogAspect {
+                    @Pointcut("execution(* a.OrderService.placeOrder(..))")
+                    public void orders() {}
+                    @Around("orders()") public Object around(Object p) { return p; }
+                    @Before("@annotation(a.Log)") public void before() {}
+                    @After("within(a.UserService)") public void after() {}
+                    @AfterReturning("bean(userSvc)") public void afterRet() {}
+                    @AfterThrowing("execution(* a..*Service.*(..)) && !execution(* a.OrderService.cancel(..))")
+                    public void afterThrow() {}
+                    @Before("args(String)") public void unsupported() {}
+                }"""));
+        check("aop named pointcut intercepts method",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.from.equals("a.LogAspect") && e.to.equals("a.OrderService")
+                && "placeOrder/1".equals(e.toMethod) && e.label.contains("@Around")));
+        check("aop @annotation intercepts annotated method",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.label.contains("@Before") && "placeOrder/1".equals(e.toMethod)));
+        check("aop within intercepts class",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.to.equals("a.UserService") && e.toMethod == null
+                && e.label.contains("@After ")));
+        check("aop bean() intercepts named bean",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.to.equals("a.UserService") && e.label.contains("@AfterReturning")));
+        check("aop wildcard execution minus negation",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.label.contains("@AfterThrowing") && e.to.equals("a.UserService"))
+            && g.edges.values().stream().noneMatch(e -> e.kind.equals("intercepts")
+                && e.label.contains("@AfterThrowing") && "cancel/1".equals(e.toMethod)));
+        check("aop unsupported designator warns, no guess",
+            g.warnings.stream().anyMatch(w -> w.contains("unresolved pointcut")
+                && w.contains("args(String)")));
+        check("aop trace shows aspect in chain",
+            Main.trace(g, "a.OrderService").contains("intercepted-by")
+            && Main.trace(g, "a.OrderService").contains("LogAspect"));
+        check("aop impact of target includes aspect",
+            Main.impact(g, "a.OrderService").contains("LogAspect"));
+
+        // ---- reflection ----
+        g = scanOf(Map.of(
+            "a/Target.java", """
+                package a;
+                import org.springframework.stereotype.Service;
+                @Service public class Target {
+                    public String save(String x) { return x; }
+                    public String name;
+                }""",
+            "a/Caller.java", """
+                package a;
+                import java.lang.reflect.Method;
+                import org.springframework.stereotype.Component;
+                @Component public class Caller {
+                    public Object go(String dynamic) throws Exception {
+                        Class<?> c = Class.forName("a.Target");
+                        Method m = c.getMethod("save", String.class);
+                        Object inst = c.getDeclaredConstructor().newInstance();
+                        c.getField("name");
+                        Class.forName("com.external.Thing").getMethod("run");
+                        Class.forName(dynamic);
+                        return m.invoke(inst, "x");
+                    }
+                }"""));
+        check("reflection getMethod literal edge",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("reflects")
+                && e.from.equals("a.Caller") && e.to.equals("a.Target")
+                && "save/1".equals(e.toMethod)));
+        check("reflection invoke tracked to origin",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("reflects")
+                && e.label.contains("invoke")));
+        check("reflection newInstance edge",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("reflects")
+                && e.label.equals("newInstance") && e.to.equals("a.Target")));
+        check("reflection getField edge",
+            g.edges.values().stream().anyMatch(e -> e.kind.equals("reflects")
+                && e.label.contains("getField")));
+        check("reflection external class node medium",
+            g.nodes.containsKey("com.external.Thing")
+            && g.nodes.get("com.external.Thing").confidence.equals("medium"));
+        check("reflection dynamic forName warns",
+            g.warnings.stream().anyMatch(w -> w.contains("dynamic Class.forName")));
+
+        // ---- runtime merge: conflict matrix ----
+        Map<String, String> demoFiles = Map.of(
+            "demo/PayService.java", "package demo; public interface PayService { String pay(String i); }",
+            "demo/OldPayService.java", """
+                package demo;
+                import org.springframework.stereotype.Service;
+                import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+                @Service @ConditionalOnProperty(name="pay.impl", havingValue="old")
+                public class OldPayService implements PayService {
+                    public String pay(String i) { return "old"; } }""",
+            "demo/NewPayService.java", """
+                package demo;
+                import org.springframework.stereotype.Service;
+                import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+                @Service @ConditionalOnProperty(name="pay.impl", havingValue="new")
+                public class NewPayService implements PayService {
+                    public String pay(String i) { return "new"; } }""",
+            "demo/OrderService.java", """
+                package demo;
+                import org.springframework.stereotype.Service;
+                @Service public class OrderService {
+                    private final PayService payService;
+                    public OrderService(PayService p) { this.payService = p; }
+                    public String placeOrder(String i) { return payService.pay(i); } }""",
+            "demo/LogAspect.java", """
+                package demo;
+                import org.aspectj.lang.annotation.*;
+                import org.springframework.stereotype.Component;
+                @Aspect @Component public class LogAspect {
+                    @Around("execution(* demo.OrderService.placeOrder(..))")
+                    public Object log(Object p) { return p; } }""");
+        Path demoDir = dirOf(demoFiles);
+        String runtimeJson = """
+            {"tool":"cinnagraph","runtimeVersion":1,"generatedAt":%d,
+             "activeProfiles":[],
+             "beans":[
+               {"name":"orderService","className":"demo.OrderService",
+                "actualClass":"demo.OrderService$$SpringCGLIB$$0","proxy":"cglib",
+                "targetClass":"demo.OrderService","instantiated":"true"},
+               {"name":"newPayService","className":"demo.NewPayService",
+                "actualClass":"demo.NewPayService","proxy":"none",
+                "targetClass":"demo.NewPayService","instantiated":"true"},
+               {"name":"logAspect","className":"demo.LogAspect",
+                "actualClass":"demo.LogAspect","proxy":"none",
+                "targetClass":"demo.LogAspect","instantiated":"true"}],
+             "intercepts":[{"aspectClass":"demo.LogAspect",
+                "targetClass":"demo.OrderService","method":"placeOrder/1"}],
+             "dependencies":{"orderService":["newPayService"]},
+             "loadedProxies":[],"warnings":[]}
+            """.formatted(System.currentTimeMillis());
+        Path runtimeFile = Files.createTempFile("cg-runtime", ".json");
+        Files.writeString(runtimeFile, runtimeJson);
+        Graph merged = new Scanner().scan(demoDir);
+        Map<String, Integer> report = RuntimeMerge.merge(merged, runtimeFile, 168);
+        check("merge intercepts confirmed both",
+            merged.edges.values().stream().anyMatch(e -> e.kind.equals("intercepts")
+                && e.provenance.equals("both")));
+        check("merge chosen impl both, unchosen superseded",
+            merged.edges.values().stream().anyMatch(e -> e.kind.equals("implemented-by")
+                && e.to.equals("demo.NewPayService") && e.provenance.equals("both"))
+            && merged.edges.values().stream().noneMatch(e -> e.kind.equals("implemented-by")
+                && e.to.equals("demo.OldPayService"))
+            && merged.conflicts.stream().anyMatch(c -> c.get("to").equals("demo.OldPayService")));
+        check("merge injection resolved to impl, interface edge superseded",
+            merged.edges.values().stream().anyMatch(e -> e.kind.equals("injects")
+                && e.to.equals("demo.NewPayService") && e.provenance.equals("runtime"))
+            && merged.conflicts.stream().anyMatch(c -> c.get("kind").equals("injects")));
+        check("merge absent conditional bean marked",
+            "true".equals(merged.nodes.get("demo.OldPayService").attrs.get("runtimeAbsent")));
+        check("merge proxy recorded on node",
+            "cglib".equals(merged.nodes.get("demo.OrderService").attrs.get("runtimeProxy"))
+            && merged.nodes.get("demo.OrderService").provenance.equals("both"));
+        check("merge report counts add up",
+            report.get("both") + report.get("runtimeOnly") + report.get("staticOnly")
+                == merged.edges.size() && report.get("conflicts") == merged.conflicts.size());
+        check("merge json has provenance/conflicts/merge",
+            Json.graph(merged, "x").contains("\"provenance\": \"both\"")
+            && Json.graph(merged, "x").contains("\"conflicts\"")
+            && Json.graph(merged, "x").contains("\"merge\""));
+
+        // rejection matrix: corrupt / wrong version / stale / wrong project / no beans
+        check("merge rejects corrupt file", rejectsMerge(demoDir, "{not json"));
+        check("merge rejects wrong version", rejectsMerge(demoDir,
+            runtimeJson.replace("\"runtimeVersion\":1", "\"runtimeVersion\":2")));
+        check("merge rejects stale file", rejectsMerge(demoDir,
+            runtimeJson.replaceFirst("\"generatedAt\":\\d+",
+                "\"generatedAt\":" + (System.currentTimeMillis() - 30L * 24 * 3600_000))));
+        check("merge rejects other project", rejectsMerge(demoDir,
+            runtimeJson.replace("demo.", "other.")));
+        check("merge rejects empty beans", rejectsMerge(demoDir,
+            "{\"tool\":\"cinnagraph\",\"runtimeVersion\":1,\"generatedAt\":"
+                + System.currentTimeMillis() + ",\"beans\":[]}"));
+
+        // CLI: corrupt runtime -> exit 2, no graph written
+        Path badRuntime = Files.createTempFile("cg-bad-runtime", ".json");
+        Files.writeString(badRuntime, "{broken");
+        Path cliOut = Files.createTempDirectory("cg-runtime-out");
+        int[] exit = new int[1];
+        captureOut(() -> Main.run(new String[]{"scan", demoDir.toString(),
+            "--out", cliOut.toString(), "--runtime", badRuntime.toString()}), exit);
+        check("cli corrupt runtime exit 2, no half-merged graph",
+            exit[0] == 2 && !Files.exists(cliOut.resolve("graph.json")));
+        String scanOut = captureOut(() -> Main.run(new String[]{"scan", demoDir.toString(),
+            "--out", cliOut.toString(), "--runtime", runtimeFile.toString()}), exit);
+        check("cli runtime merge prints report",
+            exit[0] == 0 && scanOut.contains("runtime merge: both=")
+            && Files.exists(cliOut.resolve("graph.json")));
+
+        // ---- agent bytecode injection on a synthetic context class ----
+        agentInjection();
+        agentDump();
+    }
+
+    static boolean rejectsMerge(Path dir, String json) throws Exception {
+        Path f = Files.createTempFile("cg-runtime-reject", ".json");
+        Files.writeString(f, json);
+        try {
+            RuntimeMerge.merge(new Scanner().scan(dir), f, 168);
+            return false;
+        } catch (java.io.IOException e) {
+            return true;
+        }
+    }
+
+    static void agentInjection() throws Exception {
+        Path dir = Files.createTempDirectory("cg-agent-fixture");
+        Path src = dir.resolve("FakeContext.java");
+        Files.writeString(src, """
+            public class FakeContext {
+                public int refresh() { return 0; }
+                public void refresh() {
+                    int sum = 0;
+                    for (int i = 0; i < 3; i++) sum += i;
+                    try {
+                        switch (sum) {
+                            case 0 -> sum = -1;
+                            case 3 -> sum = 30;
+                            default -> sum = 99;
+                        }
+                    } catch (RuntimeException e) { sum = -2; }
+                    if (sum != 30) throw new IllegalStateException("sum=" + sum);
+                }
+                public void finishRefresh() { }
+            }""".replace("public int refresh() { return 0; }", ""));
+        javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        int rc = compiler.run(null, null, null, "-d", dir.toString(), src.toString());
+        check("agent fixture compiles", rc == 0);
+        byte[] original = Files.readAllBytes(dir.resolve("FakeContext.class"));
+        byte[] patched = RuntimeAgent.injectOnContext(
+            RuntimeAgent.injectOnContext(original, "refresh", "onContext"),
+            "finishRefresh", "onReady");
+        RuntimeState.context = null;
+        ClassLoader loader = new ClassLoader(Tests.class.getClassLoader()) {
+            @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
+                if (name.equals("FakeContext"))
+                    return defineClass(name, patched, 0, patched.length);
+                return super.findClass(name);
+            }
+        };
+        Object fake = Class.forName("FakeContext", true, loader)
+            .getDeclaredConstructor().newInstance();
+        fake.getClass().getMethod("refresh").invoke(fake);
+        check("agent injection refresh calls onContext, body intact",
+            RuntimeState.context == fake);
+        RuntimeState.context = null;
+        fake.getClass().getMethod("finishRefresh").invoke(fake);
+        check("agent injection finishRefresh calls onReady",
+            RuntimeState.context == fake);
+        RuntimeState.context = null;
+    }
+
+
+    // Fake Spring-shaped objects: the agent only ever talks reflection.
+    public static class FakeEnv {
+        public String[] getActiveProfiles() { return new String[]{"prod"}; }
+    }
+    public static class FakeDef {
+        private final String cls;
+        FakeDef(String cls) { this.cls = cls; }
+        public String getBeanClassName() { return cls; }
+        public String getScope() { return "singleton"; }
+    }
+    public static class FakeFactory {
+        public final Map<String, Object> singletonObjects = new LinkedHashMap<>();
+        public String[] getBeanDefinitionNames() {
+            return new String[]{"orderService", "payService"};
+        }
+        public Object getBeanDefinition(String name) {
+            return new FakeDef(name.equals("orderService")
+                ? "demo.OrderService" : "demo.NewPayService");
+        }
+        public String[] getDependenciesForBean(String name) {
+            return name.equals("orderService") ? new String[]{"payService"} : new String[0];
+        }
+        public Object getParentBeanFactory() { return null; }
+    }
+    public static class FakeContext {
+        private final FakeFactory factory = new FakeFactory();
+        public Object getBeanFactory() { return factory; }
+        public Object getEnvironment() { return new FakeEnv(); }
+        public boolean isActive() { return true; }
+    }
+    public static class FakeOrderService { public String placeOrder(String i) { return i; } }
+
+    static void agentDump() throws Exception {
+        FakeContext ctx = new FakeContext();
+        ctx.factory.singletonObjects.put("orderService", new FakeOrderService());
+        RuntimeState.context = ctx;
+        String json = RuntimeAgent.buildJson();
+        check("agent dump beans/profiles/dependencies",
+            json.contains("\"activeProfiles\": [\"prod\"]")
+            && json.contains("\"name\": \"orderService\"")
+            && json.contains("\"instantiated\": \"true\"")
+            && json.contains("\"orderService\": [\"payService\"]"));
+        Path outFile = Files.createTempDirectory("cg-agent-out").resolve("runtime.json");
+        RuntimeState.outPath = outFile.toString();
+        RuntimeState.dumped.set(false);
+        RuntimeAgent.dump();
+        check("agent dump writes file atomically",
+            Files.exists(outFile) && Files.readString(outFile).contains("runtimeVersion"));
+        // transformer: other classes untouched, context class patched
+        RuntimeAgent.ContextTransformer tr = new RuntimeAgent.ContextTransformer();
+        check("agent transformer ignores other classes",
+            tr.transform(null, "com/example/Foo", null, null, new byte[0]) == null);
+        RuntimeState.context = null;
+        RuntimeState.dumped.set(false);
+        String noCtx = RuntimeAgent.buildJson();
+        check("agent dump without context warns honestly",
+            noCtx.contains("no Spring ApplicationContext seen"));
     }
 
     static void cliCoverage() throws Exception {
