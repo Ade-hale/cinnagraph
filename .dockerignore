@@ -1,0 +1,13 @@
+.git
+.github
+out
+dist
+*.jar
+graph.json
+graph.html
+docs
+examples
+assets
+scripts
+action.yml
+*.md

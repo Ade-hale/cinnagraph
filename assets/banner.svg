@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
+  <rect width="1200" height="320" fill="#f7f2e7"/>
+  <g stroke="#2b2620" stroke-width="2.5" fill="none" stroke-linecap="round">
+    <path d="M120 160 L300 90 L470 150 L640 80"/>
+    <path d="M300 90 L430 230 L640 80"/>
+    <path d="M470 150 L700 220 L880 140"/>
+    <path d="M640 80 L880 140 L1030 90"/>
+    <path d="M700 220 L900 250"/>
+  </g>
+  <g fill="#f7f2e7" stroke="#2b2620" stroke-width="3">
+    <circle cx="120" cy="160" r="13"/><circle cx="300" cy="90" r="11"/>
+    <circle cx="470" cy="150" r="12"/><circle cx="430" cy="230" r="10"/>
+    <circle cx="700" cy="220" r="11"/><circle cx="880" cy="140" r="12"/>
+    <circle cx="1030" cy="90" r="10"/><circle cx="900" cy="250" r="9"/>
+  </g>
+  <circle cx="640" cy="80" r="16" fill="#c0392b"/>
+  <circle cx="640" cy="80" r="16" fill="none" stroke="#8e2a20" stroke-width="3"/>
+  <text x="120" y="292" font-family="Georgia, 'Songti SC', serif" font-size="44" fill="#2b2620" letter-spacing="2">Cinnagraph</text>
+  <text x="470" y="292" font-family="Georgia, 'Songti SC', serif" font-size="20" fill="#6b5f4c">朱砂绘图，一图看清</text>
+</svg>

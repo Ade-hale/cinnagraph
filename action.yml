@@ -1,0 +1,98 @@
+name: Cinnagraph diff-impact
+description: >-
+  Report what a pull request actually touches in a Spring project —
+  affected endpoints, tables, topics and scheduled jobs with a risk
+  grade — in the job summary, optionally as a PR comment, with an
+  optional architecture-guard check.
+author: Ade-hale
+branding:
+  icon: git-pull-request
+  color: red
+
+inputs:
+  path:
+    description: Project directory to analyse
+    required: false
+    default: "."
+  base-ref:
+    description: >-
+      Git ref to diff against. Defaults to the PR base branch
+      (origin/<base>), else HEAD~1. Check out with fetch-depth: 0.
+    required: false
+    default: ""
+  comment:
+    description: >-
+      Comment the report on the pull request. Requires the job to grant
+      pull-requests: write; the token is passed via GH_TOKEN.
+    required: false
+    default: "false"
+  check:
+    description: >-
+      Also run the architecture guard (controller-direct-mapper,
+      dependency-cycle, cross-module); error-severity violations fail
+      the job.
+    required: false
+    default: "false"
+  check-rules:
+    description: 'Extra check arguments, e.g. "--rule dependency-cycle=warn"'
+    required: false
+    default: ""
+  version:
+    description: Cinnagraph release version to download (jar asset)
+    required: false
+    default: "v0.1.0"
+  jar-path:
+    description: >-
+      Use this local cinnagraph.jar instead of downloading a release
+      (for forks and dogfooding).
+    required: false
+    default: ""
+  java-version:
+    description: JDK version to set up
+    required: false
+    default: "17"
+  setup-java:
+    description: Set up a JDK (disable if your job already has one)
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK
+      if: inputs.setup-java == 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Resolve cinnagraph.jar
+      shell: bash
+      env:
+        INPUT_JAR_PATH: ${{ inputs.jar-path }}
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REPO: ${{ github.action_repository }}
+      run: |
+        set -euo pipefail
+        if [ -n "$INPUT_JAR_PATH" ]; then
+          jar="$INPUT_JAR_PATH"
+        else
+          jar="$RUNNER_TEMP/cinnagraph.jar"
+          url="https://github.com/${ACTION_REPO}/releases/download/${INPUT_VERSION}/cinnagraph-${INPUT_VERSION#v}.jar"
+          echo "downloading $url"
+          curl -fsSL "$url" -o "$jar"
+        fi
+        test -f "$jar"
+        echo "CINNAGRAPH_JAR=$jar" >> "$GITHUB_ENV"
+
+    - name: Run cinnagraph
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BASE_REF: ${{ inputs.base-ref }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_CHECK: ${{ inputs.check }}
+        INPUT_CHECK_RULES: ${{ inputs.check-rules }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
+      run: '"${{ github.action_path }}/scripts/action-run.sh"'

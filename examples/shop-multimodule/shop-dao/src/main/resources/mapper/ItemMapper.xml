@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="com.acme.shop.dao.ItemMapper">
+  <select id="findName" resultType="string">
+    SELECT name FROM shop_items WHERE id = #{id}
+  </select>
+  <insert id="insertItem">
+    INSERT INTO shop_items (name) VALUES (#{name})
+  </insert>
+</mapper>

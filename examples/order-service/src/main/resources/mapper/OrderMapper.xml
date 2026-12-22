@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="com.acme.order.mapper.OrderMapper">
+    <select id="selectOrder" resultType="string">
+        SELECT o.id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = #{id}
+    </select>
+    <insert id="insertOrder">
+        INSERT INTO orders (body, status) VALUES (#{body}, 'NEW')
+    </insert>
+    <insert id="insertItem">
+        INSERT INTO order_items (body) VALUES (#{body})
+    </insert>
+    <update id="updateStatus">
+        UPDATE orders SET status = #{status} WHERE id = #{id}
+    </update>
+</mapper>
