@@ -4,7 +4,7 @@
 > ([Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)); the
 > GitHub Action (`uses: Ade-hale/cinnagraph@main`) and local Docker
 > builds work today. JBang / Homebrew / SDKMAN! and the container
-> registry are still drafts until the `v0.1.0` release exists;
+> registry are still drafts until the `v1.0.0` release exists;
 > placeholders like `<SHA256>` get filled from the real artifacts then.
 
 Requirements everywhere: **JDK 17+**. The projects Cinnagraph scans may
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0        # diff-impact needs the base ref history
-      - uses: Ade-hale/cinnagraph@v0.1.0
+      - uses: Ade-hale/cinnagraph@v1.0.0
         with:
           path: .
           comment: "true"
@@ -39,7 +39,7 @@ jobs:
 
 Inputs: `path`, `base-ref` (default: PR base branch, else `HEAD~1`),
 `comment`, `check`, `check-rules`, `version` (release to download,
-default `v0.1.0`), `jar-path` (use a local jar instead — forks and
+default `v1.0.0`), `jar-path` (use a local jar instead — forks and
 dogfooding), `java-version`, `setup-java`. The logic lives in
 `scripts/action-run.sh` and can be run outside Actions with the same
 environment variables (`CINNAGRAPH_JAR`, `INPUT_*`).
@@ -66,7 +66,7 @@ isolation against the same Dockerfile and the official
 `eclipse-temurin:17-jdk`/`17-jre` base images.
 
 After the first release, publish to GHCR as
-`ghcr.io/ade-hale/cinnagraph:0.1.0` (and `:latest`) from the release
+`ghcr.io/ade-hale/cinnagraph:1.0.0` (and `:latest`) from the release
 workflow; update this section with the real digest at that point.
 
 ## JBang catalog (draft)
@@ -74,7 +74,7 @@ workflow; update this section with the real digest at that point.
 JBang can run the release jar directly once it exists:
 
 ```bash
-jbang run https://github.com/Ade-hale/cinnagraph/releases/download/v0.1.0/cinnagraph-0.1.0.jar scan .
+jbang run https://github.com/Ade-hale/cinnagraph/releases/download/v1.0.0/cinnagraph-1.0.0.jar scan .
 ```
 
 Catalog entry draft — to land as `jbang-catalog.json` in the public
@@ -84,7 +84,7 @@ repository root at release time (so `jbang cinnagraph@ade-hale` works):
 {
   "aliases": {
     "cinnagraph": {
-      "script-ref": "https://github.com/Ade-hale/cinnagraph/releases/download/v0.1.0/cinnagraph-0.1.0.jar",
+      "script-ref": "https://github.com/Ade-hale/cinnagraph/releases/download/v1.0.0/cinnagraph-1.0.0.jar",
       "description": "Drawn in cinnabar, clear at a glance — Spring runtime graph, diff-impact and architecture guard",
       "java": "17+"
     }
@@ -97,7 +97,7 @@ repository root at release time (so `jbang cinnagraph@ade-hale` works):
 SDKMAN! candidates are onboarded by the SDKMAN! team; after the first
 release, submit the candidate and announce versions via their vendor
 API. Draft announcement payload (fill `<SHA256>` from
-`dist/cinnagraph-0.1.0.jar.sha256` of the real release):
+`dist/cinnagraph-1.0.0.jar.sha256` of the real release):
 
 ```bash
 curl -X POST \
@@ -106,8 +106,8 @@ curl -X POST \
   -H "Content-Type: application/json" \
   -d '{
     "candidate": "cinnagraph",
-    "version": "0.1.0",
-    "url": "https://github.com/Ade-hale/cinnagraph/releases/download/v0.1.0/cinnagraph-0.1.0.zip",
+    "version": "1.0.0",
+    "url": "https://github.com/Ade-hale/cinnagraph/releases/download/v1.0.0/cinnagraph-1.0.0.zip",
     "platform": "UNIVERSAL"
   }' \
   https://vendors.sdkman.io/release
@@ -125,14 +125,14 @@ its own notability bar. Draft `Formula/cinnagraph.rb`:
 class Cinnagraph < Formula
   desc "Spring runtime graph, diff-impact and architecture guard"
   homepage "https://github.com/Ade-hale/cinnagraph"
-  url "https://github.com/Ade-hale/cinnagraph/releases/download/v0.1.0/cinnagraph-0.1.0.jar"
+  url "https://github.com/Ade-hale/cinnagraph/releases/download/v1.0.0/cinnagraph-1.0.0.jar"
   sha256 "<SHA256>"
   license "MIT"
 
   depends_on "openjdk@17"
 
   def install
-    libexec.install "cinnagraph-0.1.0.jar" => "cinnagraph.jar"
+    libexec.install "cinnagraph-1.0.0.jar" => "cinnagraph.jar"
     (bin/"cinnagraph").write <<~EOS
       #!/bin/sh
       exec "#{Formula["openjdk@17"].opt_bin}/java" -jar "#{libexec}/cinnagraph.jar" "$@"
@@ -140,7 +140,7 @@ class Cinnagraph < Formula
   end
 
   test do
-    assert_match "cinnagraph 0.1.0", shell_output("#{bin}/cinnagraph --version")
+    assert_match "cinnagraph 1.0.0", shell_output("#{bin}/cinnagraph --version")
   end
 end
 ```
@@ -148,8 +148,8 @@ end
 ## Release activation checklist
 
 1. Create the public repository, push, confirm CI (JDK 17/21) is green.
-2. `./package.sh`, create the `v0.1.0` GitHub Release, upload
-   `dist/cinnagraph-0.1.0.jar` + `.sha256`.
+2. `./package.sh`, create the `v1.0.0` GitHub Release, upload
+   `dist/cinnagraph-1.0.0.jar` + `.sha256`.
 3. Verify the Action end-to-end on a real PR (summary + comment + check).
 4. Build and push the GHCR image; record the digest here.
 5. Land `jbang-catalog.json`; test `jbang cinnagraph@ade-hale --version`.

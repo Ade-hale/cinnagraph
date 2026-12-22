@@ -53,7 +53,7 @@ public final class Main {
     static int run(String[] args) throws Exception {
         if (args.length == 0) { usage(); return 2; }
         switch (args[0]) {
-            case "--version", "version" -> { System.out.println("cinnagraph 0.1.0"); return 0; }
+            case "--version", "version" -> { System.out.println("cinnagraph 1.0.0"); return 0; }
             case "graph-diff" -> {
                 if (args.length < 3) {
                     System.err.println("usage: cinnagraph graph-diff <oldGraphJson> <newGraphJson>");
@@ -653,7 +653,7 @@ public final class Main {
             if (method == null) continue;
             String result = switch (method) {
                 case "initialize" -> "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},"
-                    + "\"serverInfo\":{\"name\":\"cinnagraph\",\"version\":\"0.1.0\"}}";
+                    + "\"serverInfo\":{\"name\":\"cinnagraph\",\"version\":\"1.0.0\"}}";
                 case "tools/list" -> "{\"tools\":["
                     + tool("impact_of_change",
                         "Who is affected if this class, table or topic changes. "

@@ -108,7 +108,7 @@ final class Json {
     }
     static String graph(Graph g, String root) {
         StringBuilder b = new StringBuilder();
-        b.append("{\n  \"tool\": \"cinnagraph\", \"version\": \"0.1.0\", \"root\": \"")
+        b.append("{\n  \"tool\": \"cinnagraph\", \"version\": \"1.0.0\", \"root\": \"")
          .append(esc(root)).append("\",\n  \"stats\": {\"files\": ").append(g.filesScanned)
          .append(", \"scanMillis\": ").append(g.scanMillis)
          .append(", \"nodes\": ").append(g.nodes.size())

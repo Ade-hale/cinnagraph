@@ -40,7 +40,7 @@ inputs:
   version:
     description: Cinnagraph release version to download (jar asset)
     required: false
-    default: "v0.1.0"
+    default: "v1.0.0"
   jar-path:
     description: >-
       Use this local cinnagraph.jar instead of downloading a release

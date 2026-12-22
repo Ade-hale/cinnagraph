@@ -7,7 +7,7 @@
 [![tests](https://img.shields.io/badge/tests-273%20passing-4c7a3f)](../README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](../LICENSE)
 
-> Drawn in cinnabar, clear at a glance. 0.1.0, at
+> Drawn in cinnabar, clear at a glance. 1.0.0, at
 > [Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph);
 > CI green on JDK 17 and 21. 中文：[manual.zh-CN.md](manual.zh-CN.md)。
 

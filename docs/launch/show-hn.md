@@ -1,5 +1,5 @@
 <!-- DRAFT — pending review, do not post yet. Verify links/numbers and
-     that the repo + v0.1.0 release are public before submitting. -->
+     that the repo + v1.0.0 release are public before submitting. -->
 
 Title: Show HN: Cinnagraph – see what a Spring change actually touches
 

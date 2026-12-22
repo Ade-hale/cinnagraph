@@ -1903,8 +1903,8 @@ public final class Tests {
             && dist.contains("jbang-catalog") && dist.contains("SDKMAN")
             && dist.contains("Homebrew") && dist.contains("<SHA256>"));
         check("launch drafts present and marked",
-            Files.exists(Path.of("docs/launch/release-notes-v0.1.0.md"))
-            && Files.exists(Path.of("docs/launch/release-notes-v0.1.0.zh-CN.md"))
+            Files.exists(Path.of("docs/launch/release-notes-v1.0.0.md"))
+            && Files.exists(Path.of("docs/launch/release-notes-v1.0.0.zh-CN.md"))
             && Files.readString(Path.of("docs/launch/show-hn.md")).contains("DRAFT")
             && Files.readString(Path.of("docs/launch/juejin.md")).contains("草稿")
             && Files.readString(Path.of("docs/launch/v2ex.md")).contains("草稿"));

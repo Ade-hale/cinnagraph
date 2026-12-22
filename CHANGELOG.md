@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+First release.
 
 - AOP + reflection static layer: `@Aspect` pointcuts (`execution`,
   `@annotation`, `within`, `bean`, named `@Pointcut`, `&&`/`||`/`!`)
@@ -143,10 +145,8 @@
 - Validated on RuoYi-Vue (299 nodes, 987 edges, 1 warning) and Halo
   (684 nodes, 1973 edges, 191 functional endpoints); 79 tests.
 
-## 0.1.0 (unreleased)
-
-First release candidate. Renamed from the working name SpringGraph to
-Cinnagraph (cinnabar + graph), sister project of cinnaseal.
+- Renamed from the working name SpringGraph to Cinnagraph
+  (cinnabar + graph), sister project of cinnaseal.
 
 - `scan` / `trace` / `impact` / `mcp` commands, zero-dependency single jar (JDK 17+).
 - Spring semantics: routes (incl. constant paths), injection, interface -> impl,

@@ -7,7 +7,7 @@
 [![tests](https://img.shields.io/badge/tests-273%20passing-4c7a3f)](../README.zh-CN.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](../LICENSE)
 
-> 朱砂绘图，一图看清。0.1.0，仓库 [Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)，
+> 朱砂绘图，一图看清。1.0.0，仓库 [Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)，
 > CI 在 JDK 17 / 21 上全绿。English: [manual.md](manual.md)。
 
 - [快速开始](#快速开始) · [三分钟上手](#三分钟上手) · [命令详解](#命令详解)
