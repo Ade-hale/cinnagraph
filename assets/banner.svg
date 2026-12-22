@@ -13,8 +13,11 @@
     <circle cx="700" cy="220" r="11"/><circle cx="880" cy="140" r="12"/>
     <circle cx="1030" cy="90" r="10"/><circle cx="900" cy="250" r="9"/>
   </g>
-  <circle cx="640" cy="80" r="16" fill="#c0392b"/>
+  <circle cx="640" cy="80" r="16" fill="#c8402a"/>
   <circle cx="640" cy="80" r="16" fill="none" stroke="#8e2a20" stroke-width="3"/>
   <text x="120" y="292" font-family="Georgia, 'Songti SC', serif" font-size="44" fill="#2b2620" letter-spacing="2">Cinnagraph</text>
   <text x="470" y="292" font-family="Georgia, 'Songti SC', serif" font-size="20" fill="#6b5f4c">朱砂绘图，一图看清</text>
+  <g><rect x="1062" y="196" width="62" height="62" rx="7" fill="#c8402a"/>
+  <text x="1093" y="224" font-family="'Songti SC', serif" font-size="24" fill="#f7f2e7" text-anchor="middle">朱砂</text>
+  <text x="1093" y="250" font-family="'Songti SC', serif" font-size="24" fill="#f7f2e7" text-anchor="middle">绘图</text></g>
 </svg>

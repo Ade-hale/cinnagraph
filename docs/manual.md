@@ -1,18 +1,96 @@
 # Cinnagraph Manual
 
-> Cinnagraph 0.1.0 — drawn in cinnabar, clear at a glance.
+![Cinnagraph — drawn in cinnabar, clear at a glance](../assets/banner.svg)
 
-## Install
+[![CI](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
+[![Java 17 / 21](https://img.shields.io/badge/Java-17%20%2F%2021-b5651d)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-238%20passing-4c7a3f)](../README.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](../LICENSE)
 
-JDK 17 or newer. Zero dependencies, single jar, fully offline. Your project
-code is never executed.
+> Drawn in cinnabar, clear at a glance. 0.1.0, at
+> [Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph);
+> CI green on JDK 17 and 21. 中文：[manual.zh-CN.md](manual.zh-CN.md)。
+
+- [Quick start](#quick-start) · [Three minutes in](#three-minutes-in) · [Commands](#commands)
+- [Configuration](#configuration) · [CI](#ci) · [MCP](#mcp--for-coding-agents)
+- [What it understands](#what-it-understands) · [Limitations](#limitations) · [FAQ](#faq)
+
+## Quick start
+
+JDK 17 or newer. Zero dependencies, single jar, fully offline. Your
+project code is never executed.
 
 ```bash
-./build.sh                 # build cinnagraph.jar from source
-java -jar cinnagraph-0.1.0.jar --version
+git clone https://github.com/Ade-hale/cinnagraph.git
+cd cinnagraph
+bash ./build.sh            # builds cinnagraph.jar from source
+java -jar cinnagraph.jar --version
+```
+
+No JDK? Docker works (build locally; no registry image yet. The image
+runs as non-root uid 10001 and has been built and exercised):
+
+```bash
+docker build -t cinnagraph .
+docker run --rm -v "$PWD:/work" cinnagraph scan /work --out /work/.cinnagraph
+docker run --rm -v "$PWD:/work" cinnagraph trace /work "POST /api/orders"
+```
+
+## Three minutes in
+
+Run it on the bundled example first. This is the actual output:
+
+```console
+$ java -jar cinnagraph.jar scan examples/order-service --out /tmp/cg
+scanned examples/order-service: 15 nodes, 27 edges, 0 warnings (8 files, 232 ms)
+wrote /tmp/cg/graph.json and /tmp/cg/graph.html
+
+$ java -jar cinnagraph.jar trace examples/order-service "POST /api/orders"
+trace POST /api/orders
+  -[handled-by: createOrder]-> controller OrderController
+    -[calls: createOrder -> createOrder/1]-> service OrderService
+      -[calls: createOrder -> reserve/1]-> feign InventoryClient
+      -[calls: createOrder -> insertOrder/1]-> mapper OrderMapper
+        -[writes: insertOrder]-> table orders
+      -[calls: createOrder -> insertItem/1]-> mapper OrderMapper
+        -[writes: insertItem]-> table order_items
+      -[publishes: createOrder]-> topic order-created
+        -[consumed-by: onOrderCreated]-> component OrderListener
+          -[calls: onOrderCreated -> insertItem/1]-> mapper OrderMapper (seen)
+```
+
+Open `/tmp/cg/graph.html` for the visual graph: ink-dark with cinnabar
+accents, columns by kind, click a node to focus its neighbours, in/out
+edges in the sidebar, kind filters, search, PNG export. Fully offline.
+
+![What graph.html looks like](../assets/graph-preview.svg)
+
+<sub>Schematic. Your own `graph.html` is the real thing.</sub>
+
+Then three commands on your own project:
+
+```bash
+java -jar cinnagraph.jar scan . --out /tmp/cg                       # the whole graph
+java -jar cinnagraph.jar impact . orders                            # who feels a table change
+java -jar cinnagraph.jar diff-impact . --base origin/main --format markdown  # what this diff touches
 ```
 
 ## Commands
+
+| Command | What it does |
+|---|---|
+| `scan` | Build the graph (json/html/mermaid/openapi), `--watch`, `--profile` |
+| `trace` | Method-level chain from endpoint to tables/topics/Feign |
+| `impact` | Reverse blast radius; supports `Class#method[/arity]` |
+| `diff-impact` | What a diff touches, risk grade, tests to run |
+| `check` | Architecture guard; exit 1 on error-severity violations |
+| `graph-diff` | Architecture change report between two scans |
+| `dead-code` | Uncalled methods/statements/beans. Report only |
+| `security-scan` | Unauthenticated write endpoints, spliced SQL, sensitive logs, hardcoded secrets |
+| `hotspots` | Most-depended-on classes, methods and tables |
+| `tx-report` | Write chains with no `@Transactional` |
+| `mcp` | stdio MCP server, six tools |
+
 
 ### scan — build the graph
 
@@ -252,6 +330,66 @@ command = "java"
 args = ["-jar", "/path/to/cinnagraph.jar", "mcp", "/path/to/project"]
 ```
 
+## Configuration
+
+There is no global config file. The knobs are:
+
+- **Exclusions**: `src/test`, `target` and `build` are excluded by
+  default; `--exclude <dir>` excludes more (repeatable, comma-separated,
+  matches a path segment or relative prefix) on every project command.
+- **check severities**: `--rule name=error|warn|off` on the command
+  line, or a properties file via `--config cinnagraph-check.properties`:
+
+  ```properties
+  # cinnagraph-check.properties
+  controller-direct-mapper=error
+  dependency-cycle=warn
+  cross-module=off
+  ```
+
+- **Profile evaluation** reads your project's own `application.yml`
+  overlaid with `application-{profile}.yml`; nothing extra to set up.
+  See `scan --profile` above.
+- **Watch debounce**: `--debounce-ms <n>` (default 300);
+  `--max-rescans <n>` exits after n re-scans.
+- **Mermaid size**: `--max-nodes` (default 80), aggregated by kind
+  beyond that; `--focus <symbol> --depth <n>` draws one neighbourhood.
+
+## CI
+
+The repo ships a GitHub Action, and this repo's own CI dogfoods it
+(the action-smoke job). Add a workflow to your repo:
+
+```yaml
+name: cinnagraph
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write        # only needed with comment: "true"
+jobs:
+  diff-impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # diff-impact needs history
+      - uses: Ade-hale/cinnagraph@main
+        with:
+          path: .
+          comment: "true"     # comment the report on the PR
+          check: "true"       # also run the architecture guard
+```
+
+The report lands in the job summary by default. Inputs: `path`,
+`base-ref` (defaults to the PR base branch), `comment`, `check`,
+`check-rules` (e.g. `--rule dependency-cycle=warn`), `version`,
+`jar-path` (use a local jar instead of downloading; for forks and
+dogfooding), `java-version`, `setup-java`. See
+[../action.yml](../action.yml).
+
+Prefer plain jar runs? `check` exits 1 on error-severity violations and
+`graph-diff --fail-on-change` exits 1 on any change; both work as gates.
+
 ## What it understands
 
 Routes (constant-built paths and WebFlux functional routes in builder and
@@ -279,7 +417,9 @@ mapper SQL. Nodes carry `language: kotlin` and medium confidence.
 extracted — a warning says so instead of a guessed edge. See
 `examples/kotlin-order-service`.
 
-## Robustness
+## Limitations
+
+### Robustness
 
 Malformed input degrades to warnings, never a crash or hang: binary or
 truncated Java/XML/YAML, deep brace/paren nesting, cyclic or deeply
@@ -287,7 +427,7 @@ chained MyBatis `<include>`, unclosed XML statements, symlink loops
 (never descended; aliases deduplicated), and single files over 4MB
 (skipped with a warning). Bad CLI usage exits 2 with usage text.
 
-## Confidence
+### Confidence
 
 - `high` — read directly from annotations/code.
 - `medium` — inferred (entity table name from class name, unannotated field
@@ -295,13 +435,33 @@ chained MyBatis `<include>`, unclosed XML statements, symlink loops
 - Warnings — ambiguous same-name types, multiple implementations, unresolved
   placeholders, malformed mapper XML. The tool warns instead of guessing.
 
+### Known limitations
+
+- Reflection, runtime proxies and AOP advice chains are not resolved;
+  dynamically built SQL is not followed in the graph (`security-scan`
+  reports the splice points). SpEL and dynamic routes likewise: no
+  guessing.
+- `trace` and method-level `impact` tell overloads apart by
+  `name/arity`; overloads differing only in parameter types merge.
+- Functional-route paths may be relative to a group prefix (marked
+  medium); several handlers on one path can merge into one endpoint.
+- OpenAPI output is a skeleton: parameters captured, response schemas
+  not analyzed, ANY verb shown as GET.
+- Kotlin support is regex-level: nested classes, delegates, extension
+  functions and `coRouter` are not extracted.
+- Single files over 4MB are skipped with a warning; multi-module
+  `application.yml` files are merged for profile evaluation.
+- `dead-code` / `security-scan` / `tx-report` are reports, not
+  verdicts; every finding carries a confidence and false-positive
+  reasons.
+
 ## Distribution
 
-GitHub Action (`action.yml`: diff-impact report in the job summary,
-optional PR comment, optional `check` gate), a multi-stage non-root
-Dockerfile, and drafted JBang / Homebrew / SDKMAN! channels live in
-[distribution.md](distribution.md). They take effect after the public
-repository and first release exist — nothing is published yet.
+The GitHub Action (`uses: Ade-hale/cinnagraph@main`, see CI above) and
+the multi-stage non-root Dockerfile work today. JBang / Homebrew /
+SDKMAN! are still drafted channels — see
+[distribution.md](distribution.md); real links and checksums land with
+the first release.
 
 ## FAQ
 

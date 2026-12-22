@@ -1,12 +1,11 @@
 # Distribution
 
-> Status: **drafts, not yet published.** Cinnagraph is being polished
-> locally before its public release. Everything below that references a
-> GitHub repository, a release asset, a container registry or a package
-> catalog takes effect only after the public repository
-> (`Ade-hale/cinnagraph`) and the `v0.1.0` release exist. Placeholders
-> like `<SHA256>` must be filled from the real release artifacts —
-> nothing here should be read as "already available".
+> Status: the repository is public
+> ([Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)); the
+> GitHub Action (`uses: Ade-hale/cinnagraph@main`) and local Docker
+> builds work today. JBang / Homebrew / SDKMAN! and the container
+> registry are still drafts until the `v0.1.0` release exists;
+> placeholders like `<SHA256>` get filled from the real artifacts then.
 
 Requirements everywhere: **JDK 17+**. The projects Cinnagraph scans may
 use any Java version (scanning is textual; it never compiles your code).

@@ -55,7 +55,7 @@ your project. JDK 17+ (the projects it scans may use any Java version).
 |---|---|---|---|---|
 | spring-petclinic | 41 | 79 | 0 | 16 endpoints, controllers 6/6, repositories 3/3 |
 | macrozheng/mall (519 files) | 613 | 2119 | 1 | 239 endpoints, 76 tables; 12 random endpoints verified in source |
-| RuoYi-Vue (297 files) | 299 | 987 | 1 | 146 endpoints, 22 tables; 12/12 spot checks; OpenAPI export 131 paths / 146 operations |
+| RuoYi-Vue (297 files) | 299 | 994 | 1 | 146 endpoints, 22 tables; 12/12 spot checks; OpenAPI export 131 paths / 146 operations |
 | Halo (1063 files, WebFlux) | 684 | 1973 | 67 | 191 functional endpoints; 12/12 spot checks; scan ~5.9s |
 
 Bundled fixture node/edge recall and precision: 15/15 and 21/21.

@@ -1,10 +1,10 @@
 # 分发渠道
 
-> 状态：**草稿，尚未发布。** Cinnagraph 还在本地打磨、未公开。下方凡是
-> 引用 GitHub 仓库、Release 资产、容器镜像或包目录的内容，都要等公开
-> 仓库（`Ade-hale/cinnagraph`）和 `v0.1.0` Release 建好后才生效。
-> `<SHA256>` 之类占位符须用真实发布产物填写——不要把这里任何一句读成
-> 「已经能用了」。
+> 状态：仓库已公开（[Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)），
+> GitHub Action（`uses: Ade-hale/cinnagraph@main`）和本地 Docker 构建
+> 已经能用。JBang / Homebrew / SDKMAN! 与镜像仓库还是草稿，要等
+> `v0.1.0` Release 建好后才生效；`<SHA256>` 之类占位符届时用真实
+> 发布产物填写。
 
 统一要求：**JDK 17+**。被扫描的项目可以用任意 Java 版本（扫描是文本
 解析，从不编译你的代码）。

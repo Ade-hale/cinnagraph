@@ -1564,7 +1564,7 @@ public final class Tests {
         check("dockerignore excludes build output",
             Files.readString(Path.of(".dockerignore")).contains("out"));
         String dist = Files.readString(Path.of("docs/distribution.md"));
-        check("distribution drafts labelled unpublished", dist.contains("not yet published")
+        check("distribution drafts labelled unpublished", dist.contains("still drafts")
             && dist.contains("jbang-catalog") && dist.contains("SDKMAN")
             && dist.contains("Homebrew") && dist.contains("<SHA256>"));
         check("launch drafts present and marked",

@@ -1,18 +1,94 @@
 # Cinnagraph 使用手册
 
-> Cinnagraph 0.1.0——朱砂绘图，一图看清。
+![Cinnagraph — 朱砂绘图，一图看清](../assets/banner.svg)
 
-## 安装
+[![CI](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
+[![Java 17 / 21](https://img.shields.io/badge/Java-17%20%2F%2021-b5651d)](https://github.com/Ade-hale/cinnagraph/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-238%20passing-4c7a3f)](../README.zh-CN.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-c8402a)](../LICENSE)
+
+> 朱砂绘图，一图看清。0.1.0，仓库 [Ade-hale/cinnagraph](https://github.com/Ade-hale/cinnagraph)，
+> CI 在 JDK 17 / 21 上全绿。English: [manual.md](manual.md)。
+
+- [快速开始](#快速开始) · [三分钟上手](#三分钟上手) · [命令详解](#命令详解)
+- [配置](#配置) · [CI 接入](#ci-接入) · [MCP 接入](#mcp--给编码-agent-用)
+- [能看懂什么](#能看懂什么) · [残余与限制](#残余与限制) · [FAQ](#faq)
+
+## 快速开始
 
 需要 JDK 17 或更高。零依赖、单 jar、完全离线，不执行被扫描项目的代码。
 
 ```bash
-./build.sh                 # 从源码构建 cinnagraph.jar
-# 或使用发布包
-java -jar cinnagraph-0.1.0.jar --version
+git clone https://github.com/Ade-hale/cinnagraph.git
+cd cinnagraph
+bash ./build.sh            # 从源码构建 cinnagraph.jar
+java -jar cinnagraph.jar --version
 ```
 
-## 命令
+没有 JDK 就用 Docker（本地构建，尚无镜像仓库版本；镜像非 root 运行，
+uid 10001，已实构建实跑）：
+
+```bash
+docker build -t cinnagraph .
+docker run --rm -v "$PWD:/work" cinnagraph scan /work --out /work/.cinnagraph
+docker run --rm -v "$PWD:/work" cinnagraph trace /work "POST /api/orders"
+```
+
+## 三分钟上手
+
+先在自带示例上跑一遍，输出就是下面这样：
+
+```console
+$ java -jar cinnagraph.jar scan examples/order-service --out /tmp/cg
+scanned examples/order-service: 15 nodes, 27 edges, 0 warnings (8 files, 232 ms)
+wrote /tmp/cg/graph.json and /tmp/cg/graph.html
+
+$ java -jar cinnagraph.jar trace examples/order-service "POST /api/orders"
+trace POST /api/orders
+  -[handled-by: createOrder]-> controller OrderController
+    -[calls: createOrder -> createOrder/1]-> service OrderService
+      -[calls: createOrder -> reserve/1]-> feign InventoryClient
+      -[calls: createOrder -> insertOrder/1]-> mapper OrderMapper
+        -[writes: insertOrder]-> table orders
+      -[calls: createOrder -> insertItem/1]-> mapper OrderMapper
+        -[writes: insertItem]-> table order_items
+      -[publishes: createOrder]-> topic order-created
+        -[consumed-by: onOrderCreated]-> component OrderListener
+          -[calls: onOrderCreated -> insertItem/1]-> mapper OrderMapper (seen)
+```
+
+打开 `/tmp/cg/graph.html` 是可视化图谱：墨底朱砂、按类型分列、
+点节点聚焦邻居、右侧看入/出边详情，可按类型筛选、搜索、导出 PNG，
+全离线。
+
+![graph.html 效果示意](../assets/graph-preview.svg)
+
+<sub>示意图。实物以你扫出来的 `graph.html` 为准。</sub>
+
+然后对自己的项目来三下：
+
+```bash
+java -jar cinnagraph.jar scan . --out /tmp/cg                       # 全图
+java -jar cinnagraph.jar impact . orders                            # 改这张表谁受影响
+java -jar cinnagraph.jar diff-impact . --base origin/main --format markdown  # 这次改动碰了什么
+```
+
+## 命令详解
+
+| 命令 | 干什么 |
+|---|---|
+| `scan` | 生成图谱（json/html/mermaid/openapi）、`--watch`、`--profile` |
+| `trace` | 接口到表/Topic/Feign 的方法级全链路 |
+| `impact` | 反向影响面，支持 `Class#method[/arity]` |
+| `diff-impact` | diff 碰了什么、风险分级、该跑的测试 |
+| `check` | 架构守卫，error 级违规退出码 1 |
+| `graph-diff` | 两次扫描的架构变更报告 |
+| `dead-code` | 没人调用的方法/语句/Bean，只报告 |
+| `security-scan` | 无鉴权写接口、拼 SQL、敏感日志、硬编码密钥 |
+| `hotspots` | 被依赖最多的类/方法/表 |
+| `tx-report` | 写表但无 `@Transactional` 的入口链 |
+| `mcp` | stdio MCP 服务，六个工具 |
+
 
 ### scan —— 生成图谱
 
@@ -241,6 +317,65 @@ command = "java"
 args = ["-jar", "/path/to/cinnagraph.jar", "mcp", "/path/to/project"]
 ```
 
+## 配置
+
+Cinnagraph 没有全局配置文件，要调的就这几处：
+
+- **排除目录**：`src/test`、`target`、`build` 默认排除；
+  `--exclude <目录>` 再排除自定义目录（可重复、逗号分隔，匹配路径段
+  或相对路径前缀），全部项目命令都支持。
+- **check 规则级别**：命令行 `--rule 名称=error|warn|off`，或
+  properties 文件 `--config cinnagraph-check.properties`：
+
+  ```properties
+  # cinnagraph-check.properties
+  controller-direct-mapper=error
+  dependency-cycle=warn
+  cross-module=off
+  ```
+
+- **profile 求值**：读被扫项目自己的 `application.yml` 叠加
+  `application-{profile}.yml`，不用额外配置，见下文
+  `scan --profile`。
+- **watch 防抖**：`--debounce-ms <n>`（默认 300），
+  `--max-rescans <n>` 跑够次数退出。
+- **Mermaid 上限**：`--max-nodes`（默认 80），超了按类型聚合；
+  `--focus <符号> --depth <n>` 只画邻域。
+
+## CI 接入
+
+仓库自带 GitHub Action，本仓 CI 已在用它扫自己（action-smoke job）。
+在你的仓库里加一个 workflow：
+
+```yaml
+name: cinnagraph
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write        # 只有开 comment 时才需要
+jobs:
+  diff-impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # diff-impact 需要历史
+      - uses: Ade-hale/cinnagraph@main
+        with:
+          path: .
+          comment: "true"     # 把报告评论到 PR
+          check: "true"       # 顺带跑架构守卫，违规挂 job
+```
+
+报告默认写进 job summary。输入项：`path`（项目目录）、`base-ref`
+（默认 PR 的 base 分支）、`comment`、`check`、`check-rules`
+（如 `--rule dependency-cycle=warn`）、`version`、`jar-path`
+（用本地 jar 代替下载，fork 和自举时用）、`java-version`、
+`setup-java`。定义见 [../action.yml](../action.yml)。
+
+不想用 Action 就直接跑 jar，`check` 的 error 级违规退出码是 1，
+`graph-diff --fail-on-change` 有变化退出码 1，都能当门禁。
+
 ## 能看懂什么
 
 路由（含常量拼接路径与 WebFlux 函数式路由 builder/predicate 两种写法、
@@ -265,14 +400,16 @@ Mapper SQL。节点标 `language: kotlin`、medium 置信度。`coRouter`
 函数式路由、委托、扩展函数不提取——给 warning，不给猜的边。见
 `examples/kotlin-order-service`。
 
-## 健壮性
+## 残余与限制
+
+### 健壮性
 
 畸形输入降级为 warning，不崩溃不挂死：二进制/截断的 Java/XML/YAML、
 深层括号嵌套、MyBatis `<include>` 环与深链、未闭合 XML 语句、符号
 链接环（不下钻、别名去重）、单文件超 4MB（跳过并警告）。CLI 用法
 错误退出码 2 并打印 usage。
 
-## 置信度说明
+### 置信度说明
 
 - `high`：直接从注解/代码读到。
 - `medium`：推断得到（如无表名的实体按类名蛇形推导、字段注入无注解、
@@ -280,13 +417,26 @@ Mapper SQL。节点标 `language: kotlin`、medium 置信度。`coRouter`
 - warnings：同名类无法消歧、多实现类、占位符未解析、Mapper XML 异常等。
   工具宁可报警告也不猜。
 
+### 已知限制
+
+- 反射、运行时代理、AOP 通知链解析不了；动态拼的 SQL 图谱跟不到
+  （`security-scan` 会报拼接点）。SpEL、动态路由同理，不猜。
+- `trace` 与方法级 `impact` 按 `name/arity` 区分重载；同名同参数
+  个数、只差参数类型的重载分不开。
+- 函数式路由路径可能相对分组前缀，标 medium；同路径多 handler
+  可能并成一个接口节点。
+- OpenAPI 是骨架：参数已捕获，响应 schema 不分析，ANY 动词按 GET。
+- Kotlin 是正则级识别：嵌套类、委托、扩展函数、`coRouter` 不提取。
+- 单文件超 4MB 跳过并警告；多模块的 `application.yml` 会合并求值。
+- `dead-code` / `security-scan` / `tx-report` 是报告不是判决，
+  每条带置信度和误报原因。
+
 ## 分发渠道
 
-GitHub Action（`action.yml`：diff-impact 报告进 job summary、可选
-评论 PR、可选 `check` 门禁）、多阶段非 root Dockerfile，以及
-JBang / Homebrew / SDKMAN! 渠道草稿，见
-[distribution.zh-CN.md](distribution.zh-CN.md)。公开仓与首发
-Release 建好后生效——当前尚未发布。
+GitHub Action（`uses: Ade-hale/cinnagraph@main`，见上文 CI 接入）、
+多阶段非 root Dockerfile 已经能用。JBang / Homebrew / SDKMAN!
+还是渠道草稿，见 [distribution.zh-CN.md](distribution.zh-CN.md)，
+首发 Release 后再补真实链接和校验和。
 
 ## FAQ
 
