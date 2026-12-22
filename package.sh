@@ -2,7 +2,7 @@
 # Build the release jar and print its SHA-256.
 set -e
 cd "$(dirname "$0")"
-./build.sh
+bash ./build.sh
 mkdir -p dist
 cp cinnagraph.jar dist/cinnagraph-0.1.0.jar
 if command -v sha256sum >/dev/null 2>&1; then

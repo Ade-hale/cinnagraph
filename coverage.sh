@@ -16,7 +16,7 @@ for pair in "org.jacoco.agent org.jacoco.agent-$VER-runtime.jar $AGENT" \
     curl -fsSL -o "$3" "https://repo1.maven.org/maven2/org/jacoco/$1/$VER/$2"
   fi
 done
-./build.sh
+bash ./build.sh
 mkdir -p out/test-classes out/coverage
 find src/test/java -name '*.java' > out/test-sources.txt
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp out/classes -d out/test-classes @out/test-sources.txt

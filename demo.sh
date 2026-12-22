@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 JAVA_HOME="${JAVA_HOME:-$HOME/workspace/tools/jdk-17.0.21.1+2}"
 JAVA="$JAVA_HOME/bin/java"
-[ -f cinnagraph.jar ] || ./build.sh
+[ -f cinnagraph.jar ] || bash ./build.sh
 OUT="$(mktemp -d /tmp/cinnagraph-demo.XXXXXX)"
 
 echo "== 1. scan a multi-module Spring project =="
