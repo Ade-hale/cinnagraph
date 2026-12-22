@@ -95,4 +95,4 @@ runs:
         INPUT_CHECK_RULES: ${{ inputs.check-rules }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GH_TOKEN: ${{ github.token }}
-      run: '"${{ github.action_path }}/scripts/action-run.sh"'
+      run: bash "${{ github.action_path }}/scripts/action-run.sh"
