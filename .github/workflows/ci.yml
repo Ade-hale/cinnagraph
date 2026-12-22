@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: [17, 21]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Build and test
+        run: ./test.sh
+      - name: Package jar
+        run: ./package.sh
+  action-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build jar for the action
+        run: ./build.sh
+      - name: Dogfood the composite action
+        uses: ./
+        with:
+          path: examples/order-service
+          base-ref: HEAD
+          jar-path: cinnagraph.jar
+          setup-java: "false"
+          check: "true"
